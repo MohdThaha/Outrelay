@@ -1,0 +1,41 @@
+version: '3.8'
+services:
+  mongodb:
+    image: mongo:7.0
+    container_name: outbox-relay-mongodb
+    command: ["--replSet", "rs0", "--bind_ip_all", "--port", "27017"]
+    ports:
+      - '27017:27017'
+    healthcheck:
+      test: ["CMD", "mongosh", "--port", "27017", "--quiet", "--eval", "try { rs.status().ok } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'mongodb:27017'}]}).ok }"]
+      interval: 10s
+      start_period: 30s
+    volumes:
+      - mongo-data:/data/db
+
+  redis:
+    image: redis:7
+    container_name: outbox-relay-redis
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis-data:/data
+
+  app:
+    build: .
+    container_name: outbox-relay-app
+    ports:
+      - '3000:3000'
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      - MONGODB_URI=mongodb://mongodb:27017/outbox-relay?replicaSet=rs0
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+
+volumes:
+  mongo-data:
+  redis-data:
